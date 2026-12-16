@@ -7,21 +7,28 @@ public class ZipFileModifier(ZipArchive archive) : IFileModifier
 {
     private ZipArchive _archive = archive;
 
+    // Detected once, up front: the archive is only ever extended in the
+    // logical layout it was opened with.
+    private readonly bool _flat = AssetsArchiveLayout.IsFlat(archive.Entries.Select(entry => entry.FullName));
+
+    private string Entry(string file) => AssetsArchiveLayout.ToEntryName(file, _flat);
+
     public bool Exists(string file)
     {
-        file = file.Replace('\\', '/');
+        file = Entry(file);
         return _archive.GetEntry(file) != null || _archive.GetEntry($"{file}/") != null;
     }
 
     public string[] FindFiles(string path, string pattern)
     {
-        path = path.Replace('\\', '/');
+        path = Entry(path);
         return _archive
                 .Entries
                 .Select(entry => entry.FullName)
-                .Where(name => 
+                .Where(name =>
                     name.StartsWith(path) && name.Contains(pattern) && !name.EndsWith('/')
                 )
+                .Select(name => AssetsArchiveLayout.ToLogicalName(name, _flat))
                 .ToArray()
             ;
     }
@@ -31,7 +38,7 @@ public class ZipFileModifier(ZipArchive archive) : IFileModifier
         var stream = GetReadStream(file);
         using var reader = new StreamReader(stream);
         var contents = reader.ReadToEnd();
-        
+
         reader.Close();
 
         return contents;
@@ -39,10 +46,11 @@ public class ZipFileModifier(ZipArchive archive) : IFileModifier
 
     public Stream GetReadStream(string file)
     {
-        file = file.Replace('\\', '/');
+        var logical = file.Replace('\\', '/');
+        file = Entry(file);
         var entry = _archive.GetEntry(file);
         if (entry == null)
-            throw new FileNotFoundException(file);
+            throw new FileNotFoundException(logical);
 
         return entry.Open();
     }
@@ -67,11 +75,11 @@ public class ZipFileModifier(ZipArchive archive) : IFileModifier
 
     public Stream GetWriteStream(string file)
     {
-        file = file.Replace('\\', '/');
+        file = Entry(file);
         var entry = _archive.GetEntry(file);
         if (entry == null)
             entry = _archive.CreateEntry(file);
-        
+
         var stream = entry.Open();
         return stream;
     }

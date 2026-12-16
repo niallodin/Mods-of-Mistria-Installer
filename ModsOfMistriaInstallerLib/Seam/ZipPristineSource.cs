@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using Garethp.ModsOfMistriaInstallerLib.Utils;
 
 namespace Garethp.ModsOfMistriaInstallerLib.Seam;
 
@@ -16,7 +17,12 @@ public class ZipPristineSource : IPristineSource, IDisposable
             throw new FileNotFoundException($"pristine backup not found: {zipPath}", zipPath);
         _archive = ZipFile.OpenRead(zipPath);
         _entries = [];
-        foreach (var entry in _archive.Entries) _entries[entry.FullName] = entry;
+
+        // Entries are keyed by their logical "assets/..." name whichever layout
+        // the game build ships (rooted, or flat with no assets/ folder).
+        var flat = AssetsArchiveLayout.IsFlat(_archive.Entries.Select(entry => entry.FullName));
+        foreach (var entry in _archive.Entries)
+            _entries[AssetsArchiveLayout.ToLogicalName(entry.FullName, flat)] = entry;
     }
 
     public bool Has(string entry) => _entries.ContainsKey(entry);
